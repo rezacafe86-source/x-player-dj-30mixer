@@ -1,0 +1,11 @@
+{
+  "name": "X-PLAYER DJ",
+  "short_name": "X-PLAYER DJ",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": []
+}
