@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090b10" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>X-PLAYER DJ — 30 MIXER 3D</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #090b10;
+      color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      padding: 8px;
+      gap: 8px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #111622;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .brand { color: #38bdf8; letter-spacing: 0.06em; }
+    .mixer-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .mixer-label { color: #fbbf24; font-size: 11px; }
+    select, button {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:active { transform: translateY(1px); }
+    .btn-accent { border-color: #38bdf8; color: #7dd3fc; }
+    .btn-play { border-color: #22c55e; color: #86efac; }
+    .mixer-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #05070c;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 8px;
+      gap: 6px;
+    }
+    #mixWaveCanvas {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      border-radius: 8px;
+      border: 1px solid #1e293b;
+      background: #000000;
+      display: block;
+    }
+    .decks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .deck {
+      background: #111622;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .deck-title { font-weight: 800; color: #f8fafc; }
+    .deck-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid #38bdf8;
+      color: #e0f2fe;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 50;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">X-PLAYER DJ • Rezacafe77_XP Music</div>
+      <div class="mixer-bar">
+        <span class="mixer-label">30 MIXER</span>
+        <select id="mixColorSel" onchange="mixPalette = this.value; showToast('Palette: ' + this.value.toUpperCase())">
+          <option value="neon" selected>NEON</option>
+          <option value="rgb">RGB</option>
+          <option value="rekordbox">RBX</option>
+          <option value="cyber">CYBER</option>
+        </select>
+        <button id="mixDirBtn" class="btn-accent" onclick="toggleMixDir()">&#8624; MIRING</button>
+      </div>
+    </div>
+
+    <div class="mixer-stage">
+      <canvas id="mixWaveCanvas"></canvas>
+    </div>
+
+    <div class="decks">
+      <div class="deck">
+        <div class="deck-title">DECK A (128 BPM)</div>
+        <div class="deck-controls">
+          <button class="btn-play" onclick="toggleDeck(1, this)">PLAY</button>
+          <label>VOL <input type="range" min="0" max="1" step="0.02" value="0.5" oninput="setVol(1, this.value)"></label>
+        </div>
+      </div>
+      <div class="deck">
+        <div class="deck-title">DECK B (140 BPM)</div>
+        <div class="deck-controls">
+          <button class="btn-play" onclick="toggleDeck(2, this)">PLAY</button>
+          <label>VOL <input type="range" min="0" max="1" step="0.02" value="0.5" oninput="setVol(2, this.value)"></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    const modes = ["tilt", "horiz", "up"];
+    const labels = { tilt: "MIRING", horiz: "HORIZ", up: "UP" };
+    let mixDirMode = "tilt";
+    let mixPalette = "neon";
+
+    const palettes = {
+      neon:      { a: "#38bdf8", b: "#f43f5e", grid: "#1e293b" },
+      rgb:       { a: "#22c55e", b: "#3b82f6", grid: "#1f2937" },
+      rekordbox: { a: "#e879f9", b: "#06b6d4", grid: "#2e1065" },
+      cyber:     { a: "#facc15", b: "#a855f7", grid: "#1e1b4b" }
+    };
+
+    let audioCtx = null;
+    const decks = {
+      1: { playing: false, vol: 0.5, bpm: 128, osc: null, gain: null },
+      2: { playing: false, vol: 0.5, bpm: 140, osc: null, gain: null }
+    };
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function toggleDeck(id, btn) {
+      ensureAudio();
+      const d = decks[id];
+      if (!d.playing) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = id === 1 ? "sawtooth" : "triangle";
+        osc.frequency.value = id === 1 ? 110 : 146.83;
+        gain.gain.value = d.vol * 0.08;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        d.osc = osc;
+        d.gain = gain;
+        d.playing = true;
+        btn.textContent = "PAUSE";
+      } else {
+        if (d.osc) {
+          d.osc.stop();
+          d.osc.disconnect();
+          d.osc = null;
+        }
+        d.playing = false;
+        btn.textContent = "PLAY";
+      }
+    }
+
+    function setVol(id, val) {
+      const v = Number(val);
+      decks[id].vol = v;
+      if (decks[id].gain && audioCtx) {
+        decks[id].gain.gain.setTargetAtTime(v * 0.08, audioCtx.currentTime, 0.03);
+      }
+    }
+
+    function toggleMixDir() {
+      const idx = modes.indexOf(mixDirMode);
+      mixDirMode = modes[(idx + 1) % modes.length];
+      const btn = document.getElementById("mixDirBtn");
+      btn.innerHTML = "&#8624; " + labels[mixDirMode];
+      showToast("Mixing: " + labels[mixDirMode]);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 1400);
+    }
+
+    function drawMixWave() {
+      const canvas = document.getElementById("mixWaveCanvas");
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(rect.width));
+      const h = Math.max(1, Math.floor(rect.height));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const g = canvas.getContext("2d");
+      const pal = palettes[mixPalette] || palettes.neon;
+      const t = performance.now() * 0.004;
+
+      g.fillStyle = "#000000";
+      g.fillRect(0, 0, w, h);
+
+      g.strokeStyle = pal.grid;
+      g.lineWidth = 1;
+      for (let x = 0; x < w; x += 36) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+      }
+
+      g.save();
+      if (mixDirMode === "tilt") {
+        g.translate(w / 2, h / 2);
+        g.rotate(-0.18);
+        g.translate(-w / 2, -h / 2);
+      } else if (mixDirMode === "up") {
+        g.translate(0, Math.sin(t * 1.4) * 6);
+      }
+
+      const drawWave = (color, amp, freq, phase, active) => {
+        g.strokeStyle = color;
+        g.lineWidth = active ? 2.5 : 1.5;
+        g.beginPath();
+        const mid = h / 2;
+        for (let x = 0; x <= w; x += 4) {
+          const env = active ? (0.65 + 0.35 * Math.sin(x * 0.03 + t * 2.5)) : 0.15;
+          const y = mid + Math.sin(x * freq + phase) * amp * env;
+          if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.stroke();
+      };
+
+      drawWave(pal.a, Math.min(36, h * 0.25), 0.045, t * 2.2, decks[1].playing);
+      drawWave(pal.b, Math.min(36, h * 0.25), 0.032, -t * 1.8, decks[2].playing);
+      g.restore();
+    }
+
+    function uiFrame() {
+      drawMixWave();
+      requestAnimationFrame(uiFrame);
+    }
+
+    requestAnimationFrame(uiFrame);
+  </script>
+</body>
+</html>
